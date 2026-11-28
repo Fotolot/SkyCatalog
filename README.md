@@ -265,6 +265,13 @@ katalogu programu i jego miniatur.
   kliknięciem w puste miejsce mapy. Przy filmie od razu można go odtworzyć, zatrzymać lub przewinąć.
 * Film: odtwarzacz (odtwarzanie, pauza, stop, przewijanie, głośność), punkt startowy, czas trwania,
   rozdzielczość, FPS, dane sprzętu i status powiązanego SRT.
+* **Strzałka kierunku lotu (SRT)** – podczas odtwarzania filmu z plikiem SRT mapa pokazuje, gdzie
+  w tej chwili jest dron, a strzałka wskazuje, w którą stronę się przemieszcza (kurs nad ziemią
+  z pozycji ok. 1 s przed i po bieżącej chwili). Pozycja jest zsynchronizowana z czasem filmu –
+  także przy przewijaniu i pauzie. Przy zawisie strzałka zachowuje ostatni kierunek ruchu; w luce
+  GPS i po zatrzymaniu filmu (stop) jest ukrywana. Mapa przesuwa się za dronem, gdy ten wychodzi
+  poza widok. Wyświetlanie włącza i wyłącza pole „Strzałka kierunku lotu (SRT)” pod mapą
+  (ustawienie jest zapamiętywane, domyślnie włączone).
 * **Przejdź do pliku** (Eksplorator z zaznaczonym plikiem), **Otwórz w aplikacji domyślnej**, **Kopiuj ścieżkę**.
 * Brak kodeka lub podglądu nie powoduje awarii – pojawia się komunikat i możliwość otwarcia pliku
   w aplikacji domyślnej. Aplikacja nie instaluje kodeków i nie konwertuje plików.
@@ -449,6 +456,7 @@ Sortowanie/
 │   ├── catalog.py        # lokalny katalog materiałów (SQLite)
 │   ├── scanner.py        # skanowanie dysków w tle
 │   ├── srt.py            # parser SRT: pełna trasa (mapa) i 3 s (sortowanie)
+│   ├── flightpos.py      # pozycja i kierunek drona w danej chwili filmu (z próbek SRT)
 │   ├── preview.py        # podgląd DNG, Eksplorator, aplikacja domyślna
 │   ├── tiles.py          # konfiguracja dostawcy podkładu mapy
 │   ├── planner.py        # kategorie, walidacja, struktura folderów

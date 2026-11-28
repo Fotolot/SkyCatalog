@@ -31,6 +31,8 @@ const trackCache = new Map();  // id -> segmenty (LRU)
 const TRACK_CACHE_MAX = 6000;
 const wantTracks = new Set();  // filmy w widoku, które mają trasę
 let selected = null;
+let drone = null;              // znacznik: pozycja drona w bieżącej chwili filmu
+let droneArrow = null;         // element SVG obracany zgodnie z kierunkiem lotu
 let viewTimer = null;
 let tileErrors = 0;
 let tileLoads = 0;
@@ -89,6 +91,10 @@ function addLegend() {
       box.appendChild(legendRow('start', 'Film – punkt startowy'));
       box.appendChild(legendRow('track', 'Film – trasa lotu z SRT'));
       box.appendChild(legendRow('highlight', 'Wybrany materiał'));
+      const droneRow = legendRow('drone', 'Dron – pozycja i kierunek (film)');
+      droneRow.classList.add('drone-row');
+      droneRow.hidden = true;
+      box.appendChild(droneRow);
       return box;
     },
   });
@@ -115,7 +121,14 @@ function drawLegendSymbols() {
   document.querySelectorAll('.legend svg').forEach(function (svg) {
     while (svg.firstChild) svg.removeChild(svg.firstChild);
     const kind = svg.dataset.kind;
-    if (kind === 'track' || kind === 'highlight') {
+    if (kind === 'drone') {
+      const a = document.createElementNS(ns, 'path');
+      a.setAttribute('d', 'M11 1 L17 13 L11 10 L5 13 Z');
+      a.setAttribute('fill', colors.highlight);
+      a.setAttribute('stroke', colors.ring);
+      a.setAttribute('stroke-width', '1.2');
+      svg.appendChild(a);
+    } else if (kind === 'track' || kind === 'highlight') {
       const l = document.createElementNS(ns, 'path');
       l.setAttribute('d', 'M1 11 L8 4 L14 9 L21 2');
       l.setAttribute('fill', 'none');
@@ -254,6 +267,7 @@ function reset() {
   photoLayer.clearLayers(); videoLayer.clearLayers(); highlightLayer.clearLayers();
   photos.clear(); starts.clear(); lines.clear(); trackCache.clear(); wantTracks.clear();
   selected = null;
+  updateDrone(null);
   scheduleView();
 }
 
@@ -282,6 +296,57 @@ function fitBbox(b, animate) {
   if (!b) return;
   if (b[0] === b[2] && b[1] === b[3]) { map.setView([b[0], b[1]], 16, { animate: animate }); return; }
   map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: [30, 30], maxZoom: 17, animate: animate });
+}
+
+// ── Dron w bieżącej chwili filmu ────────────────────────────
+
+function droneIcon() {
+  // Strzałka rysowana przez DOM (bez HTML z danych); obrót ustawiany w updateDrone()
+  const ns = 'http://www.w3.org/2000/svg';
+  const box = document.createElement('div');
+  box.className = 'drone-icon';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', '42');
+  svg.setAttribute('height', '42');
+  svg.setAttribute('viewBox', '-21 -21 42 42');
+  const halo = document.createElementNS(ns, 'circle');
+  halo.setAttribute('r', '19');
+  halo.setAttribute('class', 'drone-halo');
+  svg.appendChild(halo);
+  const arrow = document.createElementNS(ns, 'path');
+  arrow.setAttribute('d', 'M0 -19 L12 13 L0 6 L-12 13 Z');
+  arrow.setAttribute('class', 'drone-arrow');
+  svg.appendChild(arrow);
+  const dot = document.createElementNS(ns, 'circle');
+  dot.setAttribute('r', '3');
+  dot.setAttribute('class', 'drone-dot');
+  svg.appendChild(dot);
+  box.appendChild(svg);
+  droneArrow = svg;
+  return L.divIcon({ html: box, className: 'drone-marker', iconSize: [42, 42], iconAnchor: [21, 21] });
+}
+
+function updateDrone(d, follow) {
+  const legendRowEl = document.querySelector('.legend .drone-row');
+  if (!d || d.lat == null || d.lon == null) {
+    if (drone) { map.removeLayer(drone); drone = null; droneArrow = null; }
+    if (legendRowEl) legendRowEl.hidden = true;
+    return;
+  }
+  const ll = [Number(d.lat), Number(d.lon)];
+  if (!drone) {
+    drone = L.marker(ll, { icon: droneIcon(), interactive: false, keyboard: false, zIndexOffset: 1000 });
+    drone.addTo(map);
+  } else {
+    drone.setLatLng(ll);
+  }
+  if (droneArrow) {
+    const known = typeof d.heading === 'number';
+    droneArrow.classList.toggle('no-heading', !known);
+    droneArrow.style.transform = 'rotate(' + (known ? d.heading : 0) + 'deg)';
+  }
+  if (legendRowEl) legendRowEl.hidden = false;
+  if (follow && !map.getBounds().pad(-0.1).contains(ll)) map.panTo(ll, { animate: true });
 }
 
 // ── Status podkładu ─────────────────────────────────────────
@@ -314,6 +379,7 @@ function onMessage(text) {
     case 'layers': setLayers(!!m.photos, !!m.videos); break;
     case 'theme': setTheme(m.theme); break;
     case 'reset': reset(); break;
+    case 'drone': updateDrone(m.position, !!m.follow); break;
     case 'refresh': scheduleView(); break;
     default: break;
   }

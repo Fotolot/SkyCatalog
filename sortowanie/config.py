@@ -24,6 +24,8 @@ DEFAULT_SETTINGS: dict = {
     "tile_url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     "tile_attribution": "© OpenStreetMap contributors",
     "tile_max_zoom": 19,
+    # Strzałka pozycji i kierunku lotu drona (z pliku SRT) podczas odtwarzania filmu
+    "map_drone_arrow": True,
     # Motyw aplikacji i mapy: "systemowy", "jasny" lub "ciemny"
     "theme": "systemowy",
     # Skanowanie komputera: puste = wszystkie lokalne dyski stałe i wymienne
