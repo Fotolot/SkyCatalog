@@ -17,6 +17,7 @@ body.dark .legend { background: rgba(43, 45, 49, 0.94); color: #e6e6e6; }
 .legend .title { font-weight: 600; margin-bottom: 2px; }
 .legend .row { display: flex; align-items: center; gap: 7px; }
 .legend svg { flex: 0 0 auto; }
+.legend .row[hidden] { display: none; }
 
 #banner {
   position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1000;
@@ -24,3 +25,14 @@ body.dark .legend { background: rgba(43, 45, 49, 0.94); color: #e6e6e6; }
   padding: 6px 12px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); max-width: 70%;
 }
 body.dark #banner { background: #4a3d10; color: #ffe7a3; border-color: #7a6420; }
+
+/* Dron w bieżącej chwili filmu – strzałka w kierunku lotu */
+.drone-marker { background: transparent; border: none; }
+.drone-icon svg { display: block; transition: transform 0.15s linear; transform-origin: 50% 50%; }
+.drone-halo { fill: rgba(255, 255, 255, 0.55); stroke: #c2185b; stroke-width: 1.5; }
+.drone-arrow { fill: #c2185b; stroke: #ffffff; stroke-width: 1.5; }
+.drone-dot { fill: #ffffff; stroke: #c2185b; stroke-width: 2; }
+.no-heading .drone-arrow { display: none; }
+body.dark .drone-halo { fill: rgba(30, 31, 34, 0.6); stroke: #f48fb1; }
+body.dark .drone-arrow { fill: #f48fb1; stroke: #1e1f22; }
+body.dark .drone-dot { fill: #1e1f22; stroke: #f48fb1; }

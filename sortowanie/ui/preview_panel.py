@@ -132,12 +132,15 @@ def _fmt_ms(ms: int) -> str:
 
 class PreviewPanel(QWidget):
     fitRequested = Signal(int)
+    # Chwila odtwarzanego filmu: (id materiału, sekunda) – albo (-1, -1.0), gdy nic nie jest odtwarzane
+    playbackAt = Signal(int, float)
 
     def __init__(self, catalog: cat.Catalog, parent=None) -> None:
         super().__init__(parent)
         self.catalog = catalog
         self.material: dict | None = None
         self._generation = 0
+        self._last_emit = (-1, -1.0)
         self._poster = Poster(self)
         self._poster.event.connect(self._on_event)
 
@@ -259,11 +262,31 @@ class PreviewPanel(QWidget):
         icon = QStyle.StandardPixmap.SP_MediaPause if state == QMediaPlayer.PlaybackState.PlayingState \
             else QStyle.StandardPixmap.SP_MediaPlay
         self.btn_play.setIcon(self.style().standardIcon(icon))
+        self._emit_playback(force=True)
 
     def _on_position(self, pos: int) -> None:
         if not self.pos_slider.isSliderDown():
             self.pos_slider.setValue(pos)
         self._update_time()
+        self._emit_playback()
+
+    def _emit_playback(self, force: bool = False) -> None:
+        """Informuje mapę o bieżącej chwili filmu (do strzałki kierunku lotu z SRT).
+        Zatrzymany film (stop) i brak filmu = brak pozycji; pauza zostawia strzałkę w miejscu."""
+        m = self.material
+        state = self.player.playbackState() if MULTIMEDIA else None
+        if not MULTIMEDIA or m is None or m.get("kind") != cat.KIND_VIDEO \
+                or state == QMediaPlayer.PlaybackState.StoppedState:
+            value = (-1, -1.0)
+        else:
+            value = (int(m["id"]), self.player.position() / 1000.0)
+        last = self._last_emit
+        if not force and value[0] == last[0] and value[0] != -1 and abs(value[1] - last[1]) < 0.1:
+            return                              # najwyżej ~10 aktualizacji na sekundę
+        if value == last and value[0] == -1:
+            return
+        self._last_emit = value
+        self.playbackAt.emit(*value)
 
     def _update_time(self) -> None:
         self.time_label.setText(f"{_fmt_ms(self.player.position())} / {_fmt_ms(self.player.duration())}")
@@ -291,6 +314,7 @@ class PreviewPanel(QWidget):
         self._generation += 1
         self._stop_video()
         self.material = material
+        self._emit_playback(force=True)
         self.details.clear()
         self.file_combo.blockSignals(True)
         self.file_combo.clear()

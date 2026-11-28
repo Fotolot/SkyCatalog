@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGroupBox, QHB
 
 from .. import catalog as cat
 from ..config import Settings
+from ..flightpos import FlightTimeline
 from ..mapgeom import thin_latlon
 from ..refresh import LibraryRefresher, RefreshProgress
 from ..scanner import Scanner
@@ -158,7 +159,15 @@ class MapTab(QWidget):
         self.btn_fit_sel = QPushButton("Przybliż do wybranego")
         self.btn_fit_sel.clicked.connect(lambda: self.selected_id and self.select(self.selected_id, fit=True))
         self.map_status = shrinkable(plain_label("", hint=True))
-        cl.addWidget(flow(self.btn_all, self.btn_fit_sel))
+        self.cb_drone = QCheckBox("Strzałka kierunku lotu (SRT)")
+        self.cb_drone.setToolTip("Podczas odtwarzania filmu pokazuje na mapie, gdzie jest dron i w którą "
+                                 "stronę się przemieszcza – według pliku SRT zsynchronizowanego z filmem.")
+        self.cb_drone.setChecked(bool(self.settings.get("map_drone_arrow")))
+        self.cb_drone.toggled.connect(self._on_drone_toggled)
+        self._timelines: dict[int, FlightTimeline] = {}
+        self._drone_shown = False
+        self._last_playback = (-1, -1.0)
+        cl.addWidget(flow(self.btn_all, self.btn_fit_sel, self.cb_drone))
         cl.addWidget(self.map_status)
         self.map = MapWidget(center)
         self.map.message.connect(self._on_map_message)
@@ -172,6 +181,7 @@ class MapTab(QWidget):
         # Podgląd
         self.preview = PreviewPanel(self.catalog, self)
         self.preview.fitRequested.connect(lambda mid: self.select(mid, fit=True))
+        self.preview.playbackAt.connect(self._on_playback)
 
         split = splitter(Qt.Orientation.Horizontal, "map_columns", left, center, self.preview,
                          sizes=[330, 820, 360], stretch=[0, 3, 1])
@@ -397,6 +407,7 @@ class MapTab(QWidget):
         self._load_filter_values()
         self._refresh_lists()
         self.map.send("reset")
+        self._drone_shown = False
         if self.selected_id is not None and (ids is None or self.selected_id in ids):
             self.preview.material = None
             self.select(self.selected_id)
@@ -460,11 +471,46 @@ class MapTab(QWidget):
             text = head + ".\n\n" + text
         QMessageBox.information(self, "Odśwież bibliotekę", text)
 
+    # ── Dron w bieżącej chwili filmu ──
+    def _on_drone_toggled(self, on: bool) -> None:
+        self.settings.set("map_drone_arrow", bool(on))
+        self.settings.save()
+        self._on_playback(*self._last_playback)
+
+    def _timeline(self, material_id: int) -> FlightTimeline:
+        tl = self._timelines.get(material_id)
+        if tl is None:
+            try:
+                samples = self.catalog.track_samples(material_id)
+            except Exception:  # noqa: BLE001 – brak danych = brak strzałki, bez przerywania odtwarzania
+                samples = None
+            tl = FlightTimeline(samples)
+            if len(self._timelines) > 20:
+                self._timelines.clear()
+            self._timelines[material_id] = tl
+        return tl
+
+    def _on_playback(self, material_id: int, seconds: float) -> None:
+        self._last_playback = (material_id, seconds)
+        pos = None
+        if self.cb_drone.isChecked() and material_id >= 0 and seconds >= 0:
+            pos = self._timeline(material_id).at(seconds)
+        if pos is None:
+            if self._drone_shown:
+                self.map.send("drone", position=None)
+                self._drone_shown = False
+            return
+        payload = {"lat": round(pos.lat, 7), "lon": round(pos.lon, 7),
+                   "heading": None if pos.heading is None else round(pos.heading, 1)}
+        self.map.send("drone", position=payload, follow=True)
+        self._drone_shown = True
+
     def _after_library_change(self, removed: set[int], changed: set[int]) -> None:
         """Odświeża listy, mapę, liczniki i podgląd – z zachowaniem aktywnych filtrów."""
         self._load_filter_values()
         self._refresh_lists()
         self.map.send("reset")
+        self._drone_shown = False
         current = self.selected_id
         if current is not None and (current in removed or not self.catalog.exists(current)):
             self.selected_id = None
@@ -508,6 +554,7 @@ class MapTab(QWidget):
             self._load_filter_values()
             self._refresh_lists()
             self.map.send("reset")
+            self._drone_shown = False
             if not self._had_located:            # pierwsze materiały na mapie – pokaż je
                 bbox = self.catalog.bounds(self.filters())
                 if bbox:
